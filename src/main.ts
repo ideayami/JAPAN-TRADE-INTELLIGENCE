@@ -15,11 +15,11 @@ const METI_ANPO = { source: '経済産業省 安全保障貿易管理', url: 'ht
 const STATISTICS: Category[] = [
   { name: '輸出額', detail: '2025年の日本の輸出額（世界向け総額・確定値）は110.40兆円。2024年は107.09兆円。本サイトの実データ検索で1979年以降の地域別推移を確認できます。', ...CUSTOMS },
   { name: '輸入額', detail: '2025年の日本の輸入額（世界から・確定値）は113.57兆円。2024年は112.72兆円。本サイトの実データ検索で1979年以降の地域別推移を確認できます。', ...CUSTOMS },
-  { name: '貿易収支', detail: '2025年は輸出110.40兆円・輸入113.57兆円で、差引は約3.17兆円の輸入超過（確定値からの算出）。月次速報は財務省貿易統計の報道発表で公表されます。', ...CUSTOMS },
-  { name: '輸出数量', detail: '本サイト収録データは金額（千円）のみで数量は未収録です。数量は財務省貿易統計の検索ページ（統計品別表・品別国別表）で品目ごとに確認できます。', ...CUSTOMS },
-  { name: '輸入数量', detail: '本サイト収録データは金額（千円）のみで数量は未収録です。数量は財務省貿易統計の検索ページ（統計品別表・品別国別表）で品目ごとに確認できます。', ...CUSTOMS },
+  { name: '貿易収支', detail: '2025年は輸出110.40兆円・輸入113.57兆円で、差引は約3.17兆円の輸入超過（確定値からの算出）。2026年1〜10月は輸出104.93兆円・輸入108.76兆円で約3.83兆円の輸入超過（月次データからの算出、直近月は速報値）。', ...CUSTOMS },
+  { name: '輸出数量', detail: '世界向け品目別月次データ（1988年1月〜2026年10月）で、原資料に数量が公表されている品目（単位は品目ごとに表示）の輸出数量を収録しています。数量が公表されていない品目は「データなし」と表示します。', ...CUSTOMS },
+  { name: '輸入数量', detail: '世界からの品目別月次データ（1988年1月〜2026年10月）で、原資料に数量が公表されている品目（単位は品目ごとに表示）の輸入数量を収録しています。数量が公表されていない品目は「データなし」と表示します。', ...CUSTOMS },
   { name: '品目別輸出入', detail: '概況品83品目の輸出入額（2000〜2025年、26,494件）を収録。2025年の輸出は輸送用機器24.14兆円、一般機械19.71兆円、電気機器18.54兆円が上位です。', ...CUSTOMS },
-  { name: '国別輸出入', detail: '地域別総額（1979〜2025年、1,128件）を収録。2025年の輸出はアジア59.90兆円、北米22.02兆円、西欧12.52兆円。国別の詳細は財務省貿易統計の国別総額表で確認できます。', ...CUSTOMS },
+  { name: '国別輸出入', detail: '国別年別総額（242か国・地域、1979〜2025年、22,748件）と地域別総額（1,128件）を収録。2025年の輸出はアメリカ合衆国20.37兆円、中華人民共和国18.78兆円、台湾7.91兆円が上位です。地域別月次総額（1979年1月〜2026年10月、13,776件）も収録しています。', ...CUSTOMS },
   { name: '貿易依存度', detail: '2025年の輸出入合計は223.97兆円（確定値からの算出）。貿易依存度の算出にはGDPが必要で本サイト未収録のため、依存度そのものは未算出です。GDPは内閣府・e-Statの国民経済計算で確認してください。', ...CUSTOMS },
 ];
 const ITEMS: Category[] = [
@@ -230,47 +230,92 @@ async function renderData(): Promise<void> {
     }
   } catch { status.textContent = 'データを取得できませんでした（未取得）。公式ページで確認してください。'; return; }
   const d = tradeCache;
-  const meta = el('p', 'meta', `出典：${d.source}（${d.sourceUrl}）／取得日：${d.fetchedAt}／単位：${d.unit}／利用条件：${d.license}／${d.note}／収録：地域別総額${d.totals.length.toLocaleString()}件、品目別${d.commodity.length.toLocaleString()}件`);
+  const meta = el('p', 'meta', '');
   const mode = el('select', 'input'); mode.setAttribute('aria-label','データ種別');
-  for (const [v,t] of [['commodity','品目別（概況品）'],['totals','地域別総額']] as const) { const o=el('option','',t); o.value=v; mode.append(o); }
+  for (const [v,t] of [['commodity','品目別年別（概況品）'],['totals','地域別年別総額'],['country','国別年別総額'],['monthly','地域別月別総額（2026年10月まで）'],['monthlyCommodity','品目別月別・世界（数量付き）']] as const) { const o=el('option','',t); o.value=v; mode.append(o); }
   const region = el('select', 'input'); region.setAttribute('aria-label','地域');
   const regions = [...new Set([...d.totals.map(r=>r[0]), ...d.commodity.map(r=>r[0])])];
   for (const r of ['すべて',...regions]) { const o=el('option','',r); o.value=r; region.append(o); }
   const flow = el('select', 'input'); flow.setAttribute('aria-label','輸出入区分');
   for (const f of ['すべて','輸出','輸入']) { const o=el('option','',f); o.value=f; flow.append(o); }
   const year = el('select', 'input'); year.setAttribute('aria-label','年');
-  const years = [...new Set(d.totals.map(r=>r[2]))].sort((a,b)=>b-a);
+  const years = [...new Set([...d.totals.map(r=>r[2]), 2026])].sort((a,b)=>b-a);
   for (const y of ['すべて',...years.map(String)]) { const o=el('option','',y); o.value=y; year.append(o); }
   year.value = '2025';
-  const search = el('input', 'input'); search.placeholder='品目名で検索（例：自動車、半導体）'; search.setAttribute('aria-label','品目名で検索');
+  const search = el('input', 'input'); search.placeholder='国名・品目名・年月で検索（例：アメリカ、自動車、2026/10）'; search.setAttribute('aria-label','国名・品目名・年月で検索');
   const count = el('p', 'meta', '');
   const tableWrap = el('div', 'card');
-  const draw = () => {
+  interface Extra { note: string; count: number; rows: Array<[string,string,string,string,number,string]> }
+  const extraCache = new Map<string, Extra>();
+  async function loadExtra(kind: string): Promise<Extra> {
+    const cached = extraCache.get(kind);
+    if (cached) return cached;
+    const res = await fetch(`data/trade-${kind}.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const m = await res.json() as { note: string; count: number; parts: string[]; countries?: string[][]; years?: number[]; regions?: string[]; months?: string[]; items?: Record<string,string[][]> };
+    const parts = await Promise.all(m.parts.map(async (name) => {
+      const r = await fetch(`data/${name}`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json() as Array<{ c?: number; r?: number; i?: number; f: string; v: Array<number|null>; q?: Array<number|null> }>;
+    }));
+    const rows: Extra['rows'] = [];
+    for (const s of parts.flat()) {
+      if (kind === 'country' && m.countries && m.years) {
+        const c = m.countries[s.c ?? 0] ?? ['','','',''];
+        s.v.forEach((v, k) => { if (v !== null) rows.push([c[1] ?? '', s.f, c[3] ?? '', String(m.years?.[k]), v, 'データなし']); });
+      } else if (kind === 'monthly' && m.regions && m.months) {
+        const label = m.regions[s.r ?? 0] ?? '';
+        s.v.forEach((v, k) => { if (v !== null) rows.push([label, s.f, '総額', m.months?.[k] ?? '', v, 'データなし']); });
+      } else if (kind === 'monthly-commodity' && m.items && m.months) {
+        const item = (m.items[s.f] ?? [])[s.i ?? 0] ?? ['',''];
+        s.v.forEach((v, k) => {
+          if (v === null) return;
+          const q = s.q?.[k];
+          rows.push(['世界', s.f, item[0] ?? '', m.months?.[k] ?? '', v, q === null || q === undefined ? 'データなし' : `${q.toLocaleString()}${item[1] ? ` ${item[1]}` : ''}`]);
+        });
+      }
+    }
+    const extra = { note: m.note, count: m.count, rows };
+    extraCache.set(kind, extra);
+    return extra;
+  }
+  const draw = async () => {
     const q = search.value.trim();
-    type Row = [string,string,string,number,number];
-    let rows: Row[] = mode.value==='totals'
-      ? d.totals.map(r=>[r[0],r[1],'総額',r[2],r[3]] as Row)
-      : d.commodity.map(r=>[r[0],r[1],d.items[r[2]] ?? '未確認',r[3],r[4]] as Row);
-    rows = rows.filter(r => (region.value==='すべて'||r[0]===region.value) && (flow.value==='すべて'||r[1]===flow.value) && (year.value==='すべて'||r[3]===Number(year.value)) && (!q||r[2].includes(q)||r[0].includes(q)));
+    type Row = [string,string,string,string,number,string];
+    let rows: Row[];
+    if (mode.value === 'totals' || mode.value === 'commodity') {
+      meta.textContent = `出典：${d.source}（${d.sourceUrl}）／取得日：${d.fetchedAt}／単位：${d.unit}／利用条件：${d.license}／${d.note}／収録：地域別総額${d.totals.length.toLocaleString()}件、品目別${d.commodity.length.toLocaleString()}件`;
+      rows = mode.value==='totals'
+        ? d.totals.map(r=>[r[0],r[1],'総額',String(r[2]),r[3],'データなし'] as Row)
+        : d.commodity.map(r=>[r[0],r[1],d.items[r[2]] ?? '未確認',String(r[3]),r[4],'データなし'] as Row);
+    } else {
+      const kind = mode.value === 'country' ? 'country' : mode.value === 'monthly' ? 'monthly' : 'monthly-commodity';
+      count.textContent = 'データを読み込んでいます…';
+      try {
+        const extra = await loadExtra(kind);
+        meta.textContent = `出典：${d.source}（${d.sourceUrl}）／取得日：2026-12-20／単位：千円／利用条件：${d.license}／${extra.note}／収録：${extra.count.toLocaleString()}件`;
+        rows = extra.rows;
+      } catch { count.textContent = 'データを取得できませんでした（未取得）。公式ページで確認してください。'; return; }
+    }
+    rows = rows.filter(r => (region.value==='すべて'||r[0]===region.value||r[2]===region.value) && (flow.value==='すべて'||r[1]===flow.value) && (year.value==='すべて'||r[3].startsWith(year.value)) && (!q||r[2].includes(q)||r[0].includes(q)||r[3].includes(q)));
     rows.sort((a,b)=>b[4]-a[4]);
     count.textContent = `該当 ${rows.length.toLocaleString()} 件（金額の大きい順に最大200件表示）`;
     const table = el('table', 'data-table');
     const head = el('tr','');
-    for (const h of ['地域','区分','品目','年',`金額（${d.unit}）`]) head.append(el('th','',h));
+    for (const h of ['地域・国','区分','品目・地域','年・年月',`金額（${d.unit}）`,'数量']) head.append(el('th','',h));
     table.append(head);
     for (const r of rows.slice(0,200)) {
       const tr = el('tr','');
-      tr.append(el('td','',r[0]),el('td','',r[1]),el('td','',r[2]),el('td','',String(r[3])),el('td','',r[4].toLocaleString()));
+      tr.append(el('td','',r[0]),el('td','',r[1]),el('td','',r[2]),el('td','',r[3]),el('td','',r[4].toLocaleString()),el('td','',r[5]));
       table.append(tr);
     }
     tableWrap.replaceChildren(rows.length ? table : el('p','','該当するデータがありません。'));
   };
-  for (const c of [mode,region,flow,year]) c.addEventListener('change',draw);
-  search.addEventListener('input',draw);
+  for (const c of [mode,region,flow,year]) c.addEventListener('change',() => { void draw(); });
+  search.addEventListener('input',() => { void draw(); });
   const form = el('div','form'); form.append(mode,region,flow,year,search);
   page.append(meta, form, count, tableWrap);
   status.remove();
-  draw();
+  void draw();
 }
 
 function renderRegions(): void {

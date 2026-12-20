@@ -13,3 +13,11 @@ test('公的情報源リンクがある', () => {
 test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
 });
+test('追加実データの件数が一致する', () => {
+  for (const [name, count] of [['trade-country', 22748], ['trade-monthly', 13776], ['trade-monthly-commodity', 54522]]) {
+    const m = JSON.parse(readFileSync(new URL(`../public/data/${name}.json`, import.meta.url), 'utf8'));
+    assert.equal(m.count, count);
+    assert.equal(m.fetchedAt, '2026-12-20');
+    for (const part of m.parts) JSON.parse(readFileSync(new URL(`../public/data/${part}`, import.meta.url), 'utf8'));
+  }
+});
