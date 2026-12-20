@@ -4,11 +4,70 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app が見つかりません');
 
 const PREFECTURES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
-const STATISTICS = ['輸出額','輸入額','貿易収支','輸出数量','輸入数量','品目別輸出入','国別輸出入','貿易依存度'];
-const ITEMS = ['農林水産物','食品','化学製品','医薬品','鉄鋼','金属','機械','電子部品','半導体関連','自動車','精密機器','繊維','エネルギー資源'];
-const MARKETS = ['国別市場規模','人口','所得水準','GDP','経済成長率','輸入需要','品目別市場規模','市場成長率','消費動向'];
-const RULES = ['国別関税制度','品目別関税率','輸入規制','輸出規制','原産地規則','検疫制度','通関制度','経済連携協定（EPA）','自由貿易協定（FTA）'];
-const SUPPORT = ['海外展開支援制度','輸出支援制度','海外展示会','海外商談会','海外市場調査資料','国別ビジネス情報','海外進出相談窓口'];
+interface Category { name: string; detail: string; source: string; url: string }
+const CUSTOMS = { source: '財務省貿易統計', url: 'https://www.customs.go.jp/toukei/info/' };
+const JETRO = { source: 'JETRO（日本貿易振興機構）', url: 'https://www.jetro.go.jp/' };
+const METI_EPA = { source: '経済産業省 EPA/FTA/投資協定', url: 'https://www.meti.go.jp/policy/trade_policy/epa/index.html' };
+const MOFA_FTA = { source: '外務省 我が国の経済連携協定（EPA／FTA）等の取組', url: 'https://www.mofa.go.jp/mofaj/gaiko/fta/index.html' };
+const MAFF_EXPORT = { source: '農林水産省 日本国内の輸出に係る制度', url: 'https://www.maff.go.jp/j/shokusan/export/e_info/seido/index.html' };
+const METI_ANPO = { source: '経済産業省 安全保障貿易管理', url: 'https://www.meti.go.jp/policy/anpo/' };
+
+const STATISTICS: Category[] = [
+  { name: '輸出額', detail: '2025年の日本の輸出額（世界向け総額・確定値）は110.40兆円。2024年は107.09兆円。本サイトの実データ検索で1979年以降の地域別推移を確認できます。', ...CUSTOMS },
+  { name: '輸入額', detail: '2025年の日本の輸入額（世界から・確定値）は113.57兆円。2024年は112.72兆円。本サイトの実データ検索で1979年以降の地域別推移を確認できます。', ...CUSTOMS },
+  { name: '貿易収支', detail: '2025年は輸出110.40兆円・輸入113.57兆円で、差引は約3.17兆円の輸入超過（確定値からの算出）。月次速報は財務省貿易統計の報道発表で公表されます。', ...CUSTOMS },
+  { name: '輸出数量', detail: '本サイト収録データは金額（千円）のみで数量は未収録です。数量は財務省貿易統計の検索ページ（統計品別表・品別国別表）で品目ごとに確認できます。', ...CUSTOMS },
+  { name: '輸入数量', detail: '本サイト収録データは金額（千円）のみで数量は未収録です。数量は財務省貿易統計の検索ページ（統計品別表・品別国別表）で品目ごとに確認できます。', ...CUSTOMS },
+  { name: '品目別輸出入', detail: '概況品83品目の輸出入額（2000〜2025年、26,494件）を収録。2025年の輸出は輸送用機器24.14兆円、一般機械19.71兆円、電気機器18.54兆円が上位です。', ...CUSTOMS },
+  { name: '国別輸出入', detail: '地域別総額（1979〜2025年、1,128件）を収録。2025年の輸出はアジア59.90兆円、北米22.02兆円、西欧12.52兆円。国別の詳細は財務省貿易統計の国別総額表で確認できます。', ...CUSTOMS },
+  { name: '貿易依存度', detail: '2025年の輸出入合計は223.97兆円（確定値からの算出）。貿易依存度の算出にはGDPが必要で本サイト未収録のため、依存度そのものは未算出です。GDPは内閣府・e-Statの国民経済計算で確認してください。', ...CUSTOMS },
+];
+const ITEMS: Category[] = [
+  { name: '農林水産物', detail: '概況品「食料品及び動物」の2025年輸出1.10兆円・輸入9.01兆円。輸出時の検疫証明書等の制度は農林水産省の輸出制度ページで確認できます。', ...CUSTOMS },
+  { name: '食品', detail: '概況品「１．食料品」の2025年輸出1.37兆円・輸入10.23兆円。', ...CUSTOMS },
+  { name: '化学製品', detail: '2025年輸出11.85兆円・輸入12.19兆円。', ...CUSTOMS },
+  { name: '医薬品', detail: '2025年輸出1.41兆円・輸入5.24兆円で輸入超過。', ...CUSTOMS },
+  { name: '鉄鋼', detail: '2025年輸出3.93兆円・輸入1.22兆円で輸出超過。', ...CUSTOMS },
+  { name: '金属', detail: '概況品「非鉄金属」の2025年輸出2.82兆円・輸入2.83兆円。', ...CUSTOMS },
+  { name: '機械', detail: '概況品「一般機械」の2025年輸出19.71兆円・輸入12.27兆円。輸出品目の上位分野です。', ...CUSTOMS },
+  { name: '電子部品', detail: '概況品「半導体等電子部品」の2025年輸出6.59兆円・輸入4.18兆円。', ...CUSTOMS },
+  { name: '半導体関連', detail: '概況品「半導体等製造装置」の2025年輸出4.55兆円（2023年3.54兆円から増加）。本サイト収録は輸出系列のみで、輸入系列は未収録です。', ...CUSTOMS },
+  { name: '自動車', detail: '2025年輸出17.61兆円・輸入2.01兆円。単一品目として最大級の輸出品目です。', ...CUSTOMS },
+  { name: '精密機器', detail: '概況品「科学光学機器」の2025年輸出2.68兆円・輸入2.57兆円。', ...CUSTOMS },
+  { name: '繊維', detail: '概況品「織物用糸及び繊維製品」の2025年輸出0.85兆円・輸入1.16兆円。', ...CUSTOMS },
+  { name: 'エネルギー資源', detail: '概況品「鉱物性燃料」の2025年輸出1.26兆円・輸入22.15兆円。輸入品目の最大分野です。', ...CUSTOMS },
+];
+const MARKETS: Category[] = [
+  { name: '国別市場規模', detail: 'JETROの国・地域別情報で各国の基礎データと市場概況を確認できます。本サイトでは国別市場規模の数値を未収録のため、対象国を選んで公式情報で確認してください。', ...JETRO },
+  { name: '人口', detail: '対象国の人口はJETRO国・地域別情報の基礎データで確認できます。本サイト未収録のため数値は掲載していません。', ...JETRO },
+  { name: '所得水準', detail: '対象国の所得水準はJETRO国・地域別情報の基礎データで確認できます。本サイト未収録のため数値は掲載していません。', ...JETRO },
+  { name: 'GDP', detail: '対象国のGDPはJETRO国・地域別情報の基礎データで確認できます。本サイト未収録のため数値は掲載していません。', ...JETRO },
+  { name: '経済成長率', detail: '対象国の経済成長率はJETRO国・地域別情報と各国公式統計で確認できます。実績と予測を区別して確認してください。', ...JETRO },
+  { name: '輸入需要', detail: '日本の地域別輸出額は本サイト実データで確認できます（2025年：アジア59.90兆円、北米22.02兆円）。対象国の品目別輸入需要はJETROの市場調査資料で確認してください。', ...JETRO },
+  { name: '品目別市場規模', detail: '品目別の市場規模はJETROの市場調査・レポートで確認できます。本サイトでは日本の品目別輸出入額（概況品83品目）を収録しています。', ...JETRO },
+  { name: '市場成長率', detail: '市場成長率は対象国・品目の公式統計とJETROレポートで、対象期間を明示して確認してください。予測値は実績と区別します。', ...JETRO },
+  { name: '消費動向', detail: '消費動向はJETROの国・地域別レポートで確認できます。本サイト未収録のため、対象国・品目ごとに公式レポートを確認してください。', ...JETRO },
+];
+const RULES: Category[] = [
+  { name: '国別関税制度', detail: '輸出先国の関税率はJETRO経由のWorld Tariff（175カ国収録、要ユーザー登録）等で確認できます。最終的には輸入国税関の公式情報で確認してください。', ...JETRO },
+  { name: '品目別関税率', detail: '日本へ輸入する場合の関税率は、HSコードを確認したうえで税関の実行関税率表（輸入統計品目表）で基本・暫定・WTO協定・特恵・EPA税率を確認します。品名だけでは税率は確定しません。', ...CUSTOMS },
+  { name: '輸入規制', detail: '輸入時は関税だけでなく他法令（食品衛生・検疫・製品安全等）の許可・検査が必要な場合があります。品目ごとに所管官庁の公式情報で確認してください。', ...CUSTOMS },
+  { name: '輸出規制', detail: '安全保障貿易管理は外為法に基づき、リスト規制とキャッチオール規制に該当する貨物の輸出・技術提供には経済産業大臣の許可が必要です。該非判定は経済産業省の公式情報で確認してください。', ...METI_ANPO },
+  { name: '原産地規則', detail: 'EPA税率の適用には、協定税率の設定、原産品であること（原産地基準）、積送基準、証明書類等の手続的規定を満たす必要があります。協定ごとに条件が異なります。', ...METI_EPA },
+  { name: '検疫制度', detail: '植物の輸出は植物防疫所の輸出検査と植物検疫証明書、畜産物の輸出は動物検疫所の輸出検査と輸出検疫証明書が、相手国の要求に応じて必要です。品目・輸出先ごとに確認してください。', ...MAFF_EXPORT },
+  { name: '通関制度', detail: '輸出入は税関への申告・審査・許可の手続きを経ます。申告はNACCSによる電子申告が中心で、輸入では関税・消費税の納付後に許可されます。詳細は税関の公式案内で確認してください。', ...CUSTOMS },
+  { name: '経済連携協定（EPA）', detail: '発効済みEPAの例：シンガポール（2002年11月）、メキシコ（2005年4月）、ASEAN（2008年12月）、CPTPP（2018年12月）、日EU（2019年2月）、日英（2021年1月）、RCEP（2022年1月）。最新の発効・署名状況は外務省・経済産業省の一覧で確認してください。', ...MOFA_FTA },
+  { name: '自由貿易協定（FTA）', detail: '日本は関税撤廃に加え投資・サービス等を含むEPAの締結を軸に取り組んでいます。日米貿易協定は2020年1月に発効。交渉中の協定は発効済みと区別して外務省一覧で確認してください。', ...MOFA_FTA },
+];
+const SUPPORT: Category[] = [
+  { name: '海外展開支援制度', detail: 'JETROは輸出支援・海外進出支援のサービスを提供しています。対象・条件は制度ごとに異なるため、JETRO公式ページで最新の募集内容を確認してください。', ...JETRO },
+  { name: '輸出支援制度', detail: 'JETROの輸出支援では展示会・商談会、市場調査、相談対応等を利用できます。農林水産物・食品の輸出制度は農林水産省のページでも確認できます。', ...JETRO },
+  { name: '海外展示会', detail: 'JETROは海外有力展示会へのジャパンパビリオン（日本企業共同ブース）出展を募集しています。出展は有料で、募集中の展示会はJETRO公式ページで確認できます。', ...JETRO },
+  { name: '海外商談会', detail: 'JETROは国内で海外バイヤーを招へいする商談会（参加費無料、通訳手配あり）等を開催しています。募集中の商談会はJETRO公式ページで確認できます。', ...JETRO },
+  { name: '海外市場調査資料', detail: 'JETROは国・地域別レポートや市場調査資料を公開しています。対象国・品目で検索し、公表日を確認して利用してください。', ...JETRO },
+  { name: '国別ビジネス情報', detail: 'JETROの国・地域別情報で基礎データ、貿易・投資制度、ビジネス慣行等を確認できます。', ...JETRO },
+  { name: '海外進出相談窓口', detail: 'JETROの最寄りの貿易情報センター・事務所へ相談できます。相談前に輸出先国・品目・HSコードを整理すると確認が進めやすくなります。', ...JETRO },
+];
 
 const SOURCES = [
   { name: '財務省 貿易統計', url: 'https://www.customs.go.jp/toukei/info/', note: '日本の輸出入統計' },
@@ -16,6 +75,17 @@ const SOURCES = [
   { name: '経済産業省', url: 'https://www.meti.go.jp/', note: '貿易・輸出管理情報' },
   { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '国内産業・経済統計' },
 ];
+
+const CUSTOMS_BY_PREF: Record<string, string> = {
+  '北海道':'函館税関','青森県':'函館税関','岩手県':'函館税関','秋田県':'函館税関',
+  '山形県':'東京税関','群馬県':'東京税関','埼玉県':'東京税関','千葉県':'東京税関（一部）・横浜税関','東京都':'東京税関','新潟県':'東京税関','山梨県':'東京税関',
+  '宮城県':'横浜税関','福島県':'横浜税関','茨城県':'横浜税関','栃木県':'横浜税関','神奈川県':'横浜税関',
+  '長野県':'名古屋税関','岐阜県':'名古屋税関','静岡県':'名古屋税関','愛知県':'名古屋税関','三重県':'名古屋税関',
+  '富山県':'大阪税関','石川県':'大阪税関','福井県':'大阪税関','滋賀県':'大阪税関','京都府':'大阪税関','大阪府':'大阪税関','奈良県':'大阪税関','和歌山県':'大阪税関',
+  '兵庫県':'神戸税関','鳥取県':'神戸税関','島根県':'神戸税関','岡山県':'神戸税関','広島県':'神戸税関','徳島県':'神戸税関','香川県':'神戸税関','愛媛県':'神戸税関','高知県':'神戸税関',
+  '山口県':'門司税関','福岡県':'門司税関・長崎税関（地域により異なる）','佐賀県':'門司税関（一部）・長崎税関','長崎県':'長崎税関・門司税関（対馬市・壱岐市）','大分県':'門司税関','宮崎県':'門司税関',
+  '熊本県':'長崎税関','鹿児島県':'長崎税関','沖縄県':'沖縄地区税関',
+};
 
 interface Bookmark { title: string; kind: string; note: string }
 
@@ -106,7 +176,7 @@ function renderHome(): void {
   root.replaceChildren(page);
 }
 
-function categorySearch(title: string, lead: string, items: string[], placeholder: string): void {
+function categorySearch(title: string, lead: string, items: Category[], placeholder: string): void {
   const page = el('section', '');
   page.append(el('h1', '', title), notice(), el('p', '', lead));
   const search = el('input', 'input');
@@ -117,10 +187,12 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
   const draw = () => {
     list.replaceChildren();
     const q = search.value.trim();
-    for (const item of items.filter((i) => !q || i.includes(q))) {
+    for (const item of items.filter((i) => !q || i.name.includes(q) || i.detail.includes(q))) {
       const card = el('article', 'card');
-      card.append(el('h3', '', item), el('p', '', '統計・制度情報：未取得（公式情報で確認）'),
-        el('p', 'meta', '出典・適用年度・更新日：未確認。古い制度情報を最新情報として表示しません。'));
+      const link = el('a', 'button secondary', '公式ページを開く');
+      link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      card.append(el('h3', '', item.name), el('p', '', item.detail),
+        el('p', 'meta', `出典：${item.source}／確認日：2026-12-20／確認状態：公式情報で確認`), link);
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する項目がありません。'));
@@ -213,7 +285,12 @@ function renderRegions(): void {
     list.replaceChildren();
     for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
       const card = el('article', 'card');
-      card.append(el('h3', '', pref), el('p', '', '輸出入産業・貿易関連情報：未取得（公式統計で確認）'));
+      const link = el('a', 'button secondary', '公式ページを開く');
+      link.href = 'https://www.customs.go.jp/tetsuzuki/c-answer/imtsukan/1115_jr.htm';
+      link.target = '_blank'; link.rel = 'noopener noreferrer';
+      card.append(el('h3', '', pref),
+        el('p', '', `管轄税関：${CUSTOMS_BY_PREF[pref] ?? '税関公式ページで確認'}。都道府県別の輸出入額は本サイト未収録で、各税関の貿易統計・財務省貿易統計で確認できます。全国の2025年輸出110.40兆円・輸入113.57兆円は実データ検索で確認できます。`),
+        el('p', 'meta', '出典：税関 カスタムスアンサー1115「税関の管轄区域について」・財務省貿易統計／確認日：2026-12-20／確認状態：公式情報で確認'), link);
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
