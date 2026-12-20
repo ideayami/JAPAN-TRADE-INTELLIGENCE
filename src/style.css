@@ -31,3 +31,4 @@ body { margin:0; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic Pr
 .data-table{width:100%;border-collapse:collapse;font-size:.92rem}
 .data-table th,.data-table td{border-bottom:1px solid #ddd;padding:.45rem .5rem;text-align:left}
 .data-table td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.bar-row{display:grid;grid-template-columns:9em 1fr auto;gap:10px;align-items:center;margin:8px 0}.bar-track{background:#e5edf7;border-radius:999px;height:14px;overflow:hidden}.bar-fill{background:var(--primary);height:100%;min-width:2px}.bar-label{font-size:.92rem}.bar-value{font-size:.92rem;font-variant-numeric:tabular-nums;text-align:right}@media(max-width:640px){.bar-row{grid-template-columns:7em 1fr}.bar-value{grid-column:2;text-align:left}}

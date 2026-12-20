@@ -103,6 +103,7 @@ app.innerHTML = `
       <nav class="site-nav" aria-label="メインナビゲーション">
         <a href="#/">トップ</a>
         <a href="#/data">実データ検索</a>
+        <a href="#/analysis">国別・集中度分析</a>
         <a href="#/statistics">輸出入統計</a>
         <a href="#/items">品目別分析</a>
         <a href="#/markets">海外市場</a>
@@ -154,6 +155,7 @@ function renderHome(): void {
   const grid = el('div', 'card-grid');
   const cards: Array<[string, string, string]> = [
     ['実データ検索', '財務省貿易統計の地域別・品目別輸出入額を検索', '#/data'],
+    ['国別・集中度分析', '国別推移、上位国シェア、地域別シェアを実データから算出', '#/analysis'],
     ['輸出入統計分析', '輸出入額・貿易収支・依存度', '#/statistics'],
     ['品目別貿易分析', 'HSコードと品目別動向', '#/items'],
     ['海外市場分析', '市場規模と輸入需要', '#/markets'],
@@ -318,6 +320,130 @@ async function renderData(): Promise<void> {
   void draw();
 }
 
+interface CountryData { source: string; sourceUrl: string; fetchedAt: string; unit: string; license: string; note: string; countries: string[][]; years: number[]; count: number; parts: string[] }
+let countryCache: { meta: CountryData; series: Array<{ c: number; f: string; v: Array<number | null> }> } | null = null;
+const GEO_REGIONS = ['アジア', '大洋州', '北米', '中南米', '西欧', '中東欧・ロシア等', '中東', 'アフリカ', '特殊地域'];
+function oku(v: number): string { return `${Math.round(v / 100000).toLocaleString()}億円`; }
+async function renderAnalysis(): Promise<void> {
+  const page = el('section', '');
+  page.append(el('h1', '', '国別・集中度分析'), notice(),
+    el('p', '', '財務省貿易統計の国別・地域別実データから、上位国のシェア、集中度指標（HHI）、地域別シェア、国別推移を算出します。算出値は実績値からの計算であり、予測ではありません。集中度だけで供給リスクを断定しません。'));
+  const status = el('p', 'meta', 'データを読み込んでいます…');
+  page.append(status);
+  root.replaceChildren(page);
+  try {
+    if (!tradeCache) {
+      const res = await fetch('data/trade.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      tradeCache = await res.json() as TradeData;
+    }
+    if (!countryCache) {
+      const res = await fetch('data/trade-country.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const meta = await res.json() as CountryData;
+      const parts = await Promise.all(meta.parts.map(async (name) => {
+        const r = await fetch(`data/${name}`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return await r.json() as Array<{ c: number; f: string; v: Array<number | null> }>;
+      }));
+      countryCache = { meta, series: parts.flat() };
+    }
+  } catch { status.textContent = 'データを取得できませんでした（未取得）。公式ページで確認してください。'; return; }
+  const d = tradeCache; const { meta, series } = countryCache;
+  status.textContent = `出典：${meta.source}（${meta.sourceUrl}）／取得日：${meta.fetchedAt}／単位：${meta.unit}／利用条件：${meta.license}／${meta.note}`;
+  const yearSel = el('select', 'input'); yearSel.setAttribute('aria-label', '分析年');
+  for (const y of [...meta.years].sort((a, b) => b - a)) { const o = el('option', '', String(y)); o.value = String(y); yearSel.append(o); }
+  yearSel.value = String(meta.years[meta.years.length - 1]);
+  const flowSel = el('select', 'input'); flowSel.setAttribute('aria-label', '輸出入区分');
+  for (const f of ['輸出', '輸入']) { const o = el('option', '', f); o.value = f; flowSel.append(o); }
+  const latestIdx = meta.years.length - 1;
+  const totalsByCountry = meta.countries.map((_, ci) => series.filter((x) => x.c === ci).reduce((sum, x) => sum + (x.v[latestIdx] ?? 0), 0));
+  const countrySel = el('select', 'input'); countrySel.setAttribute('aria-label', '国・地域');
+  meta.countries.map((c, ci) => ({ name: c[1] ?? '', ci, total: totalsByCountry[ci] ?? 0 }))
+    .sort((a, b) => b.total - a.total)
+    .forEach(({ name, ci }) => { const o = el('option', '', name); o.value = String(ci); countrySel.append(o); });
+  const usIdx = meta.countries.findIndex((c) => c[1] === 'アメリカ合衆国');
+  if (usIdx >= 0) countrySel.value = String(usIdx);
+  const summary = el('div', 'card-grid');
+  const topWrap = el('div', 'card');
+  const regionWrap = el('div', 'card');
+  const trendWrap = el('div', 'card');
+  const draw = () => {
+    const year = Number(yearSel.value); const yi = meta.years.indexOf(year); const flow = flowSel.value;
+    const rows = series.filter((x) => x.f === flow)
+      .map((x) => ({ name: meta.countries[x.c]?.[1] ?? '未確認', region: meta.countries[x.c]?.[3] ?? '', value: x.v[yi] ?? 0 }))
+      .filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+    const total = rows.reduce((sum, r) => sum + r.value, 0);
+    const share = (v: number) => total ? v / total * 100 : 0;
+    const top10 = rows.slice(0, 10);
+    const hhi = rows.reduce((sum, r) => sum + share(r.value) ** 2, 0);
+    summary.replaceChildren();
+    for (const [label, value] of [
+      [`${year}年 ${flow}総額（国別合計）`, oku(total)],
+      ['首位国のシェア', rows[0] ? `${rows[0].name} ${share(rows[0].value).toFixed(1)}%` : 'データなし'],
+      ['上位10か国・地域のシェア', `${share(top10.reduce((s, r) => s + r.value, 0)).toFixed(1)}%`],
+      ['集中度指標 HHI（算出）', hhi.toFixed(0)],
+    ] as Array<[string, string]>) {
+      const card = el('article', 'card stat-card');
+      card.append(el('p', 'stat-value', value), el('p', 'stat-label', label));
+      summary.append(card);
+    }
+    topWrap.replaceChildren(el('h2', '', `${year}年 ${flow} 上位10か国・地域`),
+      el('p', 'meta', 'HHIは各国のシェア（%）の二乗和で、大きいほど特定国への集中度が高いことを示す算出指標です。品目構成や代替可能性を含まないため、供給リスクの判断材料の一つに過ぎません。'));
+    const table = el('table', 'data-table');
+    const head = el('tr', '');
+    for (const h of ['順位', '国・地域', '地域区分', '金額', 'シェア', '累積シェア']) head.append(el('th', '', h));
+    table.append(head);
+    let cumulative = 0;
+    top10.forEach((r, i) => {
+      cumulative += share(r.value);
+      const tr = el('tr', '');
+      tr.append(el('td', '', String(i + 1)), el('td', '', r.name), el('td', '', r.region || '未確認'), el('td', '', oku(r.value)), el('td', '', `${share(r.value).toFixed(1)}%`), el('td', '', `${cumulative.toFixed(1)}%`));
+      table.append(tr);
+    });
+    topWrap.append(table);
+    regionWrap.replaceChildren(el('h2', '', `${year}年 ${flow} 地域別シェア`),
+      el('p', 'meta', '地理圏の地域区分のみを表示します。EU・ASEANは地域区分と重なるため、この表示には含めていません。'));
+    const regionRows = GEO_REGIONS.map((name) => ({ name, value: d.totals.find((t) => t[0] === name && t[1] === flow && t[2] === year)?.[3] ?? 0 }))
+      .sort((a, b) => b.value - a.value);
+    const regionTotal = regionRows.reduce((s, r) => s + r.value, 0);
+    for (const r of regionRows) {
+      const pct = regionTotal ? r.value / regionTotal * 100 : 0;
+      const row = el('div', 'bar-row');
+      const track = el('div', 'bar-track');
+      const fill = el('div', 'bar-fill');
+      fill.style.width = `${pct.toFixed(1)}%`;
+      track.append(fill);
+      row.append(el('span', 'bar-label', r.name), track, el('span', 'bar-value', `${pct.toFixed(1)}%（${oku(r.value)}）`));
+      regionWrap.append(row);
+    }
+    const ci = Number(countrySel.value);
+    const exp = series.find((x) => x.c === ci && x.f === '輸出');
+    const imp = series.find((x) => x.c === ci && x.f === '輸入');
+    trendWrap.replaceChildren(el('h2', '', `${meta.countries[ci]?.[1] ?? '未確認'} の推移（直近10年）`),
+      el('p', 'meta', `地域区分：${meta.countries[ci]?.[3] ?? '未確認'}／貿易収支は輸出額から輸入額を差し引いた算出値です。`));
+    const tTable = el('table', 'data-table');
+    const tHead = el('tr', '');
+    for (const h of ['年', '輸出額', '輸入額', '貿易収支（算出）', '輸出 前年比']) tHead.append(el('th', '', h));
+    tTable.append(tHead);
+    for (let k = Math.max(0, meta.years.length - 10); k < meta.years.length; k++) {
+      const e = exp?.v[k]; const im = imp?.v[k]; const prev = k > 0 ? exp?.v[k - 1] : null;
+      const tr = el('tr', '');
+      tr.append(el('td', '', String(meta.years[k])),
+        el('td', '', e === null || e === undefined ? 'データなし' : oku(e)),
+        el('td', '', im === null || im === undefined ? 'データなし' : oku(im)),
+        el('td', '', e === null || e === undefined || im === null || im === undefined ? 'データなし' : oku(e - im)),
+        el('td', '', e === null || e === undefined || !prev ? 'データなし' : `${((e / prev - 1) * 100).toFixed(1)}%`));
+      tTable.append(tr);
+    }
+    trendWrap.append(tTable);
+  };
+  for (const c of [yearSel, flowSel, countrySel]) c.addEventListener('change', draw);
+  const form = el('div', 'form'); form.append(yearSel, flowSel, countrySel);
+  page.append(form, summary, topWrap, regionWrap, trendWrap);
+  draw();
+}
+
+
 function renderRegions(): void {
   const page = el('section', '');
   page.append(el('h1', '', '地域別貿易情報'), notice(),
@@ -438,7 +564,8 @@ function renderAbout(): void {
 
 function route(): void {
   const hash = location.hash;
-  if (hash.startsWith('#/data')) void renderData();
+  if (hash.startsWith('#/analysis')) void renderAnalysis();
+  else if (hash.startsWith('#/data')) void renderData();
   else if (hash.startsWith('#/statistics')) categorySearch('日本の輸出入統計分析', '輸出入額の時系列比較や貿易収支の推移を、公式統計に基づいて分析します。', STATISTICS, '統計で検索（例：輸出）');
   else if (hash.startsWith('#/items')) categorySearch('品目別貿易分析', 'HSコードは改訂されるため、適用する年度・版を管理します。', ITEMS, '品目で検索（例：自動車）');
   else if (hash.startsWith('#/markets')) categorySearch('海外市場分析', '国別市場規模や輸入需要を、公開統計に基づいて比較します。', MARKETS, '市場で検索（例：GDP）');
