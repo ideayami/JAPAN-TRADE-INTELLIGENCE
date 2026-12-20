@@ -135,7 +135,7 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
 }
 
 
-interface TradeData { source: string; sourceUrl: string; fetchedAt: string; unit: string; license: string; note: string; totals: Array<[string,string,number,number]>; items: string[]; commodity: Array<[string,string,number,number,number]> }
+interface TradeData { source: string; sourceUrl: string; fetchedAt: string; unit: string; license: string; note: string; totals: Array<[string,string,number,number]>; items: string[]; commodity: Array<[string,string,number,number,number]>; commodityParts?: string[]; commodityCount?: number }
 let tradeCache: TradeData | null = null;
 async function renderData(): Promise<void> {
   const page = el('section', '');
@@ -148,6 +148,13 @@ async function renderData(): Promise<void> {
       const res = await fetch('data/trade.json');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       tradeCache = await res.json() as TradeData;
+      if (tradeCache.commodityParts?.length) {
+        const parts = await Promise.all(tradeCache.commodityParts.map(async (name) => {
+          const r = await fetch(`data/${name}`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return await r.json() as TradeData['commodity'];
+        }));
+        tradeCache.commodity = parts.flat();
+      }
     }
   } catch { status.textContent = 'データを取得できませんでした（未取得）。公式ページで確認してください。'; return; }
   const d = tradeCache;
