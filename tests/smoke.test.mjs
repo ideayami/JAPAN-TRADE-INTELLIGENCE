@@ -21,3 +21,10 @@ test('追加実データの件数が一致する', () => {
     for (const part of m.parts) JSON.parse(readFileSync(new URL(`../public/data/${part}`, import.meta.url), 'utf8'));
   }
 });
+
+test('国別・集中度分析がある', () => {
+  assert.match(main, /#\/analysis/);
+  assert.match(main, /集中度指標 HHI/);
+  assert.match(main, /供給リスクを断定しません/);
+  assert.match(main, /地域別シェア/);
+});
