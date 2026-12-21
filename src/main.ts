@@ -175,6 +175,34 @@ function renderHome(): void {
     grid.append(card);
   }
   page.append(grid);
+
+  const latest = el('div', 'card');
+  latest.append(el('h2', '', '最新月の輸出入（実データ）'), el('p', 'meta', 'データを読み込んでいます…'));
+  page.append(latest);
+  void (async () => {
+    try {
+      const res = await fetch('data/trade-monthly.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const m = await res.json() as { source: string; fetchedAt: string; note: string; regions: string[]; months: string[]; parts: string[] };
+      const parts = await Promise.all(m.parts.map(async (name) => {
+        const r = await fetch(`data/${name}`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return await r.json() as Array<{ r: number; f: string; v: Array<number | null> }>;
+      }));
+      const series = parts.flat();
+      const worldIdx = m.regions.indexOf('世界');
+      const last = m.months.length - 1;
+      const get = (flow: string, k: number) => series.find((x) => x.r === worldIdx && x.f === flow)?.v[k] ?? null;
+      const exp = get('輸出', last); const imp = get('輸入', last);
+      const expPrev = get('輸出', last - 12); const impPrev = get('輸入', last - 12);
+      const yoy = (v: number | null, prev: number | null) => v === null || !prev ? 'データなし' : `${((v / prev - 1) * 100).toFixed(1)}%`;
+      latest.replaceChildren(el('h2', '', `最新月 ${m.months[last]} の輸出入（世界・速報値）`),
+        el('p', '', `輸出 ${exp === null ? 'データなし' : oku(exp)}（前年同月比 ${yoy(exp, expPrev)}）／輸入 ${imp === null ? 'データなし' : oku(imp)}（前年同月比 ${yoy(imp, impPrev)}）／貿易収支 ${exp === null || imp === null ? 'データなし' : oku(exp - imp)}（算出）`),
+        el('p', 'meta', `出典：${m.source}／取得日：${m.fetchedAt}／${m.note}`));
+    } catch {
+      latest.replaceChildren(el('h2', '', '最新月の輸出入（実データ）'),
+        el('p', 'meta', 'データを取得できませんでした（未取得）。実データ検索で確認してください。'));
+    }
+  })();
   root.replaceChildren(page);
 }
 
@@ -211,6 +239,37 @@ function categorySearch(title: string, lead: string, items: Category[], placehol
 
 interface TradeData { source: string; sourceUrl: string; fetchedAt: string; unit: string; license: string; note: string; totals: Array<[string,string,number,number]>; items: string[]; commodity: Array<[string,string,number,number,number]>; commodityParts?: string[]; commodityCount?: number }
 let tradeCache: TradeData | null = null;
+async function loadTrade(): Promise<TradeData> {
+  if (!tradeCache) {
+    const res = await fetch('data/trade.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    tradeCache = await res.json() as TradeData;
+    if (tradeCache.commodityParts?.length && !tradeCache.commodity.length) {
+      const parts = await Promise.all(tradeCache.commodityParts.map(async (name) => {
+        const r = await fetch(`data/${name}`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return await r.json() as TradeData['commodity'];
+      }));
+      tradeCache.commodity = parts.flat();
+    }
+  } else if (tradeCache.commodityParts?.length && !tradeCache.commodity.length) {
+    const parts = await Promise.all(tradeCache.commodityParts.map(async (name) => {
+      const r = await fetch(`data/${name}`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json() as TradeData['commodity'];
+    }));
+    tradeCache.commodity = parts.flat();
+  }
+  return tradeCache;
+}
+
+function downloadCsv(filename: string, header: string[], rows: Array<Array<string | number>>): void {
+  const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
+  const csv = '\uFEFF' + [header, ...rows].map((r) => r.map(esc).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
 async function renderData(): Promise<void> {
   const page = el('section', '');
   page.append(el('h1', '', '実データ検索：輸出入額'), notice(), el('p', '', '財務省貿易統計の実データを検索できます。'));
@@ -246,6 +305,14 @@ async function renderData(): Promise<void> {
   year.value = '2025';
   const search = el('input', 'input'); search.placeholder='国名・品目名・年月で検索（例：アメリカ、自動車、2026/10）'; search.setAttribute('aria-label','国名・品目名・年月で検索');
   const count = el('p', 'meta', '');
+  const csvButton = el('button', 'button secondary', '絞り込み結果をCSVで保存');
+  csvButton.type = 'button';
+  let lastRows: Array<[string,string,string,string,number,string]> = [];
+  csvButton.addEventListener('click', () => {
+    if (!lastRows.length) return;
+    downloadCsv('japan-trade-data.csv', ['地域・国','区分','品目・地域','年・年月',`金額（${d.unit}）`,'数量','出典','取得日'],
+      lastRows.map((r) => [...r, d.source, d.fetchedAt]));
+  });
   const tableWrap = el('div', 'card');
   interface Extra { note: string; count: number; rows: Array<[string,string,string,string,number,string]> }
   const extraCache = new Map<string, Extra>();
@@ -300,6 +367,7 @@ async function renderData(): Promise<void> {
     }
     rows = rows.filter(r => (region.value==='すべて'||r[0]===region.value||r[2]===region.value) && (flow.value==='すべて'||r[1]===flow.value) && (year.value==='すべて'||r[3].startsWith(year.value)) && (!q||r[2].includes(q)||r[0].includes(q)||r[3].includes(q)));
     rows.sort((a,b)=>b[4]-a[4]);
+    lastRows = rows;
     count.textContent = `該当 ${rows.length.toLocaleString()} 件（金額の大きい順に最大200件表示）`;
     const table = el('table', 'data-table');
     const head = el('tr','');
@@ -315,7 +383,7 @@ async function renderData(): Promise<void> {
   for (const c of [mode,region,flow,year]) c.addEventListener('change',() => { void draw(); });
   search.addEventListener('input',() => { void draw(); });
   const form = el('div','form'); form.append(mode,region,flow,year,search);
-  page.append(meta, form, count, tableWrap);
+  page.append(meta, form, count, csvButton, tableWrap);
   status.remove();
   void draw();
 }
@@ -444,6 +512,96 @@ async function renderAnalysis(): Promise<void> {
 }
 
 
+
+async function renderItems(): Promise<void> {
+  const page = el('section', '');
+  page.append(el('h1', '', '品目別貿易分析'), notice(),
+    el('p', '', '概況品83品目の年別輸出入額（2000〜2025年、確定値）から、品目ごとの金額・総額に占める割合・前年比・地域別内訳・直近10年の推移を算出します。算出値は実績値からの計算であり、予測ではありません。'));
+  const status = el('p', 'meta', 'データを読み込んでいます…');
+  page.append(status);
+  root.replaceChildren(page);
+  let d: TradeData;
+  try { d = await loadTrade(); } catch { status.textContent = 'データを取得できませんでした（未取得）。公式ページで確認してください。'; return; }
+  status.textContent = `出典：${d.source}（${d.sourceUrl}）／取得日：${d.fetchedAt}／単位：${d.unit}／利用条件：${d.license}／${d.note}`;
+  const itemSel = el('select', 'input'); itemSel.setAttribute('aria-label', '品目');
+  d.items.forEach((name, i) => { if (i === 0) return; const o = el('option', '', name); o.value = String(i); itemSel.append(o); });
+  const autoIdx = d.items.findIndex((n) => n === '自動車');
+  if (autoIdx > 0) itemSel.value = String(autoIdx);
+  const flowSel = el('select', 'input'); flowSel.setAttribute('aria-label', '輸出入区分');
+  for (const f of ['輸出', '輸入']) { const o = el('option', '', f); o.value = f; flowSel.append(o); }
+  const years = [...new Set(d.commodity.map((r) => r[3]))].sort((a, b) => b - a);
+  const yearSel = el('select', 'input'); yearSel.setAttribute('aria-label', '年');
+  for (const y of years) { const o = el('option', '', String(y)); o.value = String(y); yearSel.append(o); }
+  const summary = el('div', 'card-grid');
+  const regionWrap = el('div', 'card');
+  const trendWrap = el('div', 'card');
+  const valueOf = (region: string, flow: string, item: number, year: number) =>
+    d.commodity.find((r) => r[0] === region && r[1] === flow && r[2] === item && r[3] === year)?.[4];
+  const draw = () => {
+    const item = Number(itemSel.value); const flow = flowSel.value; const year = Number(yearSel.value);
+    const world = valueOf('世界', flow, item, year);
+    const total = valueOf('世界', flow, 0, year);
+    const prev = valueOf('世界', flow, item, year - 1);
+    summary.replaceChildren();
+    for (const [label, value] of [
+      [`${year}年 ${d.items[item]} ${flow}額（世界）`, world === undefined ? 'データなし' : oku(world)],
+      ['総額に占める割合（算出）', world === undefined || !total ? 'データなし' : `${(world / total * 100).toFixed(1)}%`],
+      ['前年比（算出）', world === undefined || !prev ? 'データなし' : `${((world / prev - 1) * 100).toFixed(1)}%`],
+    ] as Array<[string, string]>) {
+      const card = el('article', 'card stat-card');
+      card.append(el('p', 'stat-value', value), el('p', 'stat-label', label));
+      summary.append(card);
+    }
+    regionWrap.replaceChildren(el('h2', '', `${year}年 ${d.items[item]} ${flow} 地域別内訳`),
+      el('p', 'meta', '原資料の地域区分（アジア・EU・ASEAN・中国・米国・韓国等）は互いに重なる集計を含むため、合計は世界総額と一致しません。割合は世界総額に対する参考値です。'));
+    const table = el('table', 'data-table');
+    const head = el('tr', '');
+    for (const h of ['地域・国', '金額', '世界総額に対する割合（参考・算出）']) head.append(el('th', '', h));
+    table.append(head);
+    const regionRows = [...new Set(d.commodity.map((r) => r[0]))].filter((r) => r !== '世界')
+      .map((region) => ({ region, value: valueOf(region, flow, item, year) }))
+      .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+    for (const r of regionRows) {
+      const tr = el('tr', '');
+      tr.append(el('td', '', r.region),
+        el('td', '', r.value === undefined ? 'データなし' : oku(r.value)),
+        el('td', '', r.value === undefined || !world ? 'データなし' : `${(r.value / world * 100).toFixed(1)}%`));
+      table.append(tr);
+    }
+    regionWrap.append(table);
+    trendWrap.replaceChildren(el('h2', '', `${d.items[item]} の推移（直近10年・世界）`));
+    const tTable = el('table', 'data-table');
+    const tHead = el('tr', '');
+    for (const h of ['年', '輸出額', '輸入額', '貿易収支（算出）']) tHead.append(el('th', '', h));
+    tTable.append(tHead);
+    const maxYear = years[0] ?? year;
+    for (let y = maxYear - 9; y <= maxYear; y++) {
+      const e = valueOf('世界', '輸出', item, y); const im = valueOf('世界', '輸入', item, y);
+      const tr = el('tr', '');
+      tr.append(el('td', '', String(y)),
+        el('td', '', e === undefined ? 'データなし' : oku(e)),
+        el('td', '', im === undefined ? 'データなし' : oku(im)),
+        el('td', '', e === undefined || im === undefined ? 'データなし' : oku(e - im)));
+      tTable.append(tr);
+    }
+    trendWrap.append(tTable);
+  };
+  for (const c of [itemSel, flowSel, yearSel]) c.addEventListener('change', draw);
+  const form = el('div', 'form'); form.append(itemSel, flowSel, yearSel);
+  page.append(form, summary, regionWrap, trendWrap, el('h2', '', '主要品目の概況（公式情報で確認）'));
+  const grid = el('div', 'card-grid');
+  for (const item of ITEMS) {
+    const card = el('article', 'card');
+    const link = el('a', 'button secondary', '公式ページを開く');
+    link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    card.append(el('h3', '', item.name), el('p', '', item.detail),
+      el('p', 'meta', `出典：${item.source}／確認日：2026-12-20／確認状態：公式情報で確認`), link);
+    grid.append(card);
+  }
+  page.append(grid);
+  draw();
+}
+
 function renderRegions(): void {
   const page = el('section', '');
   page.append(el('h1', '', '地域別貿易情報'), notice(),
@@ -567,7 +725,7 @@ function route(): void {
   if (hash.startsWith('#/analysis')) void renderAnalysis();
   else if (hash.startsWith('#/data')) void renderData();
   else if (hash.startsWith('#/statistics')) categorySearch('日本の輸出入統計分析', '輸出入額の時系列比較や貿易収支の推移を、公式統計に基づいて分析します。', STATISTICS, '統計で検索（例：輸出）');
-  else if (hash.startsWith('#/items')) categorySearch('品目別貿易分析', 'HSコードは改訂されるため、適用する年度・版を管理します。', ITEMS, '品目で検索（例：自動車）');
+  else if (hash.startsWith('#/items')) void renderItems();
   else if (hash.startsWith('#/markets')) categorySearch('海外市場分析', '国別市場規模や輸入需要を、公開統計に基づいて比較します。', MARKETS, '市場で検索（例：GDP）');
   else if (hash.startsWith('#/rules')) categorySearch('関税・貿易制度検索', '制度情報は更新日・適用地域・対象品目を明示します。', RULES, '制度で検索（例：関税）');
   else if (hash.startsWith('#/support')) categorySearch('海外展開支援情報', '海外進出・輸出入を検討する企業向けの公的支援情報をまとめます。', SUPPORT, '支援で検索（例：展示会）');

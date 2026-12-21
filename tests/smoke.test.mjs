@@ -28,3 +28,12 @@ test('国別・集中度分析がある', () => {
   assert.match(main, /供給リスクを断定しません/);
   assert.match(main, /地域別シェア/);
 });
+
+test('品目別分析・CSV保存・最新月サマリーがある', () => {
+  assert.match(main, /品目別貿易分析/);
+  assert.match(main, /総額に占める割合/);
+  assert.match(main, /互いに重なる集計/);
+  assert.match(main, /絞り込み結果をCSVで保存/);
+  assert.match(main, /最新月 .* の輸出入（世界・速報値）/);
+  assert.match(main, /前年同月比/);
+});
