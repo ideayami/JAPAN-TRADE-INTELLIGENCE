@@ -37,3 +37,15 @@ test('品目別分析・CSV保存・最新月サマリーがある', () => {
   assert.match(main, /最新月 .* の輸出入（世界・速報値）/);
   assert.match(main, /前年同月比/);
 });
+
+test('HSコード確認・貿易マップ・11月速報がある', () => {
+  assert.match(main, /#\/hs/);
+  assert.match(main, /HSコード確認ガイド/);
+  assert.match(main, /分類の判定ではありません/);
+  assert.match(main, /#\/map/);
+  assert.match(main, /貿易マップ（地域タイル）/);
+  assert.match(main, /実際の地理・面積を表す地図ではありません/);
+  assert.match(main, /2026年11月分 貿易統計（速報・報道発表）/);
+  assert.match(main, /108,296億円/);
+  assert.match(main, /CSV系列へ未収録/);
+});

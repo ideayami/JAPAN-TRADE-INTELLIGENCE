@@ -106,6 +106,8 @@ app.innerHTML = `
         <a href="#/analysis">国別・集中度分析</a>
         <a href="#/statistics">輸出入統計</a>
         <a href="#/items">品目別分析</a>
+        <a href="#/hs">HSコード確認</a>
+        <a href="#/map">貿易マップ</a>
         <a href="#/markets">海外市場</a>
         <a href="#/rules">関税・制度</a>
         <a href="#/support">海外展開支援</a>
@@ -157,7 +159,9 @@ function renderHome(): void {
     ['実データ検索', '財務省貿易統計の地域別・品目別輸出入額を検索', '#/data'],
     ['国別・集中度分析', '国別推移、上位国シェア、地域別シェアを実データから算出', '#/analysis'],
     ['輸出入統計分析', '輸出入額・貿易収支・依存度', '#/statistics'],
-    ['品目別貿易分析', 'HSコードと品目別動向', '#/items'],
+    ['品目別貿易分析', '概況品83品目の金額・割合・推移', '#/items'],
+    ['HSコード確認ガイド', '桁の分解と公式品目表・事前教示への導線（分類は断定しません）', '#/hs'],
+    ['貿易マップ', '地理圏ごとの輸出入シェアをタイル表示（模式図）', '#/map'],
     ['海外市場分析', '市場規模と輸入需要', '#/markets'],
     ['関税・貿易制度検索', '関税・規制・EPA・FTA', '#/rules'],
     ['海外展開支援情報', '支援制度・展示会・相談窓口', '#/support'],
@@ -176,6 +180,15 @@ function renderHome(): void {
   }
   page.append(grid);
 
+  const press = el('div', 'card');
+  const pressLink = el('a', 'button secondary', '公式発表を開く');
+  pressLink.href = 'https://www.customs.go.jp/toukei/shinbun/trade-st/2026/2026114.html';
+  pressLink.target = '_blank'; pressLink.rel = 'noopener noreferrer';
+  press.append(el('h2', '', '2026年11月分 貿易統計（速報・報道発表）'),
+    el('p', '', '輸出 108,296億円（前年同月比 +11.5%）／輸入 120,462億円（前年同月比 +27.5%）／差引 △12,166億円。輸出はFOB価格、輸入はCIF価格です。'),
+    el('p', 'meta', '出典：財務省貿易統計「令和8年11月分貿易統計（速報）」（2026年12月16日公表、2026-12-22確認）。本サイト収録の月次CSV系列は2026年10月分までで、11月分はCSV系列へ未収録のため、報道発表値として区別して表示しています。速報値は後で修正される場合があります。'),
+    pressLink);
+  page.append(press);
   const latest = el('div', 'card');
   latest.append(el('h2', '', '最新月の輸出入（実データ）'), el('p', 'meta', 'データを読み込んでいます…'));
   page.append(latest);
@@ -602,6 +615,103 @@ async function renderItems(): Promise<void> {
   draw();
 }
 
+
+function renderHs(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', 'HSコード確認ガイド'), notice(),
+    el('p', '', '入力した番号の桁構成を分解して表示します。この画面は品目分類や関税率を判定・断定するものではありません。分類は商品の材質・成分・用途・加工状態などにより決まるため、公式の品目表と注を確認してください。'),
+    el('p', '', 'HSは上2桁が類、上4桁が項、上6桁が号で、6桁までが国際共通です。日本では統計細分3桁を加えた9桁の統計品目番号が輸出入申告に使われます。輸出先国では、その国の国内細分が別に付く場合があります。'));
+  const input = el('input', 'input');
+  input.placeholder = '番号を入力（例：090121、0901.21-000）';
+  input.setAttribute('aria-label', 'HSコードまたは統計品目番号');
+  input.inputMode = 'numeric';
+  const result = el('div', 'card');
+  result.append(el('p', 'meta', '2桁・4桁・6桁・9桁のいずれかを入力すると分解を表示します。'));
+  const draw = () => {
+    const digits = input.value.replace(/[^0-9]/g, '');
+    result.replaceChildren();
+    if (!digits) { result.append(el('p', 'meta', '2桁・4桁・6桁・9桁のいずれかを入力すると分解を表示します。')); return; }
+    if (![2, 4, 6, 9].includes(digits.length)) {
+      result.append(el('p', '', `入力は${digits.length}桁です。類（2桁）・項（4桁）・号（6桁）・日本の統計品目番号（9桁）のいずれかで確認してください。桁数が合わない番号では分類を確定できません（未確認）。`));
+      return;
+    }
+    const rows: Array<[string, string]> = [['類（上2桁）', digits.slice(0, 2)]];
+    if (digits.length >= 4) rows.push(['項（上4桁）', `${digits.slice(0, 2)}.${digits.slice(2, 4)}`]);
+    if (digits.length >= 6) rows.push(['号（上6桁・国際共通）', `${digits.slice(0, 4)}.${digits.slice(4, 6)}`]);
+    if (digits.length === 9) rows.push(['日本の統計品目番号（9桁）', `${digits.slice(0, 4)}.${digits.slice(4, 6)}-${digits.slice(6, 9)}`]);
+    const table = el('table', 'data-table');
+    const head = el('tr', ''); head.append(el('th', '', '区分'), el('th', '', '番号'));
+    table.append(head);
+    for (const [label, value] of rows) {
+      const tr = el('tr', ''); tr.append(el('td', '', label), el('td', '', value)); table.append(tr);
+    }
+    result.append(el('h2', '', '桁の分解（分類の判定ではありません）'), table,
+      el('p', 'meta', digits.length < 9
+        ? '9桁まで確定していないため、日本の申告に使う統計品目番号としては未確定です。公式品目表で下位の細分と注を確認してください。'
+        : '9桁の形をしていますが、その番号が対象商品に当てはまるかは未確認です。公式品目表の品名・注と照合し、迷う場合は事前教示を利用してください。'));
+  };
+  input.addEventListener('input', draw);
+  const links = el('div', 'card-grid');
+  for (const [title, text, href] of [
+    ['税関 事前教示回答（品目分類関係）検索', '過去の事前教示回答を品名・統計品目番号などで検索できます。回答は発行時点の取扱いで、現在の税率と異なる場合があります。', 'https://www.customs.go.jp/searchsv/jitsv002.jsp'],
+    ['財務省貿易統計', '輸出統計品目表・輸入統計品目表（実行関税率表）への導線と貿易統計を確認できます。適用日を確認してください。', 'https://www.customs.go.jp/toukei/info/'],
+    ['JETRO', '輸出先国の関税率（World Tariff、要ユーザー登録）や国・地域別情報を確認できます。最終確認は輸入国税関の公式情報で行ってください。', 'https://www.jetro.go.jp/'],
+  ] as Array<[string, string, string]>) {
+    const card = el('article', 'card');
+    const link = el('a', 'button secondary', '公式ページを開く');
+    link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    card.append(el('h3', '', title), el('p', '', text),
+      el('p', 'meta', '出典：税関・財務省・JETRO公式ページ／確認日：2026-12-22／確認状態：公式情報で確認'), link);
+    links.append(card);
+  }
+  const checklist = el('div', 'card');
+  checklist.append(el('h2', '', '確認の順序'),
+    el('p', '', '1. 商品の材質・成分・用途・加工状態・包装を書き出す　2. 輸出か輸入かで参照する品目表を選ぶ　3. 候補の項・号だけでなく部注・類注を読む　4. 輸出先国の国内細分と税率は輸入国側で確認する　5. 迷う場合は通関業者または税関の事前教示で確認する'));
+  page.append(input, result, checklist, links);
+  root.replaceChildren(page);
+}
+
+async function renderMap(): Promise<void> {
+  const page = el('section', '');
+  page.append(el('h1', '', '貿易マップ（地域タイル）'), notice(),
+    el('p', '', '地理圏ごとの輸出入額とシェアをタイルで表示します。位置と大きさは模式図で、実際の地理・面積を表す地図ではありません。EU・ASEANは地理圏と重なる集計のため含めていません。'));
+  const status = el('p', 'meta', 'データを読み込んでいます…');
+  page.append(status);
+  root.replaceChildren(page);
+  let d: TradeData;
+  try { d = await loadTrade(); } catch { status.textContent = 'データを取得できませんでした（未取得）。公式ページで確認してください。'; return; }
+  status.textContent = `出典：${d.source}（${d.sourceUrl}）／取得日：${d.fetchedAt}／単位：${d.unit}／利用条件：${d.license}`;
+  const years = [...new Set(d.totals.map((r) => r[2]))].sort((a, b) => b - a);
+  const yearSel = el('select', 'input'); yearSel.setAttribute('aria-label', '表示年');
+  for (const y of years) { const o = el('option', '', String(y)); o.value = String(y); yearSel.append(o); }
+  const flowSel = el('select', 'input'); flowSel.setAttribute('aria-label', '輸出入区分');
+  for (const f of ['輸出', '輸入']) { const o = el('option', '', f); o.value = f; flowSel.append(o); }
+  const tiles = el('div', 'card-grid');
+  const order = ['北米', '中南米', '西欧', '中東欧・ロシア等', '中東', 'アジア', '大洋州', 'アフリカ', '特殊地域'];
+  const draw = () => {
+    const year = Number(yearSel.value); const flow = flowSel.value;
+    const valueOf = (region: string, f: string) => d.totals.find((t) => t[0] === region && t[1] === f && t[2] === year)?.[3];
+    const rows = order.map((region) => ({ region, value: valueOf(region, flow), exp: valueOf(region, '輸出'), imp: valueOf(region, '輸入') }));
+    const total = rows.reduce((sum, r) => sum + (r.value ?? 0), 0);
+    tiles.replaceChildren();
+    for (const r of rows) {
+      const share = r.value === undefined || !total ? null : r.value / total * 100;
+      const card = el('article', 'card stat-card');
+      if (share !== null) card.style.borderTop = `${Math.max(2, Math.round(share / 2))}px solid var(--primary)`;
+      card.append(el('h3', '', r.region),
+        el('p', 'stat-value', share === null ? 'データなし' : `${share.toFixed(1)}%`),
+        el('p', 'stat-label', `${year}年 ${flow}シェア（算出）`),
+        el('p', '', `${flow}額：${r.value === undefined ? 'データなし' : oku(r.value)}`),
+        el('p', 'meta', `貿易収支（算出）：${r.exp === undefined || r.imp === undefined ? 'データなし' : oku(r.exp - r.imp)}`));
+      tiles.append(card);
+    }
+  };
+  for (const c of [yearSel, flowSel]) c.addEventListener('change', draw);
+  const form = el('div', 'form'); form.append(yearSel, flowSel);
+  page.append(form, tiles, el('p', 'meta', 'シェアは地理圏9区分の合計に対する算出値です。地域区分の定義は原資料に従います。'));
+  draw();
+}
+
 function renderRegions(): void {
   const page = el('section', '');
   page.append(el('h1', '', '地域別貿易情報'), notice(),
@@ -725,6 +835,8 @@ function route(): void {
   if (hash.startsWith('#/analysis')) void renderAnalysis();
   else if (hash.startsWith('#/data')) void renderData();
   else if (hash.startsWith('#/statistics')) categorySearch('日本の輸出入統計分析', '輸出入額の時系列比較や貿易収支の推移を、公式統計に基づいて分析します。', STATISTICS, '統計で検索（例：輸出）');
+  else if (hash.startsWith('#/hs')) renderHs();
+  else if (hash.startsWith('#/map')) void renderMap();
   else if (hash.startsWith('#/items')) void renderItems();
   else if (hash.startsWith('#/markets')) categorySearch('海外市場分析', '国別市場規模や輸入需要を、公開統計に基づいて比較します。', MARKETS, '市場で検索（例：GDP）');
   else if (hash.startsWith('#/rules')) categorySearch('関税・貿易制度検索', '制度情報は更新日・適用地域・対象品目を明示します。', RULES, '制度で検索（例：関税）');
